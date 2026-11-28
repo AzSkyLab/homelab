@@ -223,7 +223,7 @@ spec:
 | Prometheus + Grafana | monitoring | Helm | https://grafana.home.lab |
 | ARC Controller | arc-systems | Helm (gha-runner-scale-set-controller) | N/A (internal) |
 | ARC Runner Set | arc-runners | Helm (gha-runner-scale-set) | GitHub Actions `homelab-runners` |
-| system-upgrade-controller | system-upgrade | Upstream manifests v0.20.2 + `plans.yml` | k3s upgrades (see Common Tasks) |
+| system-upgrade-controller | system-upgrade | Upstream manifests v0.21.1 + `plans.yml` | k3s upgrades (see Common Tasks) |
 
 ### Application Workloads
 
@@ -236,7 +236,7 @@ spec:
 | Open WebUI | open-webui | homelab (kubernetes/manifests/open-webui/) | https://chat.home.lab |
 | SearXNG | searxng | homelab (kubernetes/manifests/searxng/) | https://searxng.home.lab |
 | WireGuard | wireguard | homelab (kubernetes/manifests/wireguard/) | https://vpn.home.lab |
-| File share | fileshare | homelab (kubernetes/manifests/fileshare/) | `https://charknox.duckdns.org` (public, password) |
+| File share | fileshare | homelab (kubernetes/manifests/fileshare/) | `https://charknox.duckdns.org` (public, password; switched off since 2026-11-28, `replicas: 0`) |
 
 ## External PostgreSQL
 
@@ -370,8 +370,8 @@ echo 'value' | pass insert -e homelab/<app>/<key-name>
 | `homelab/litellm/db-password` | litellm-secrets | litellm | LiteLLM PostgreSQL password |
 | `homelab/litellm/master-key` | litellm-api-key | open-webui | Same key, used by Open WebUI to call LiteLLM |
 | `homelab/searxng/secret-key` | searxng-secrets (`secret-key`) | searxng | SearXNG `server.secret_key` (env `SEARXNG_SECRET`) |
-| `homelab/wireguard/password-hash` | wireguard-secrets | wireguard | Bcrypt hash for wg-easy web UI login |
-| `homelab/wireguard/wg-host` | wireguard-secrets | wireguard | DuckDNS hostname (`malliefivpn.duckdns.org`) |
+| `homelab/wireguard/admin-password` | none (wg-easy database) | wireguard | wg-easy v15 web UI login, user `admin` |
+| `homelab/wireguard/password-hash`, `wg-host` | wireguard-secrets (unused since v15) | wireguard | v14 login hash and host; kept for rollback only |
 | `homelab/wireguard/duckdns-token` | duckdns-secrets | wireguard | DuckDNS API token |
 | `homelab/wireguard/duckdns-subdomain` | duckdns-secrets | wireguard | DuckDNS subdomains kept on the home IP (`malliefivpn,charknox`) |
 | `homelab/fileshare/password` | fileshare-auth (`htpasswd`, user `fucksony`, SHA-512 hash) | fileshare | Download page password |
@@ -550,6 +550,9 @@ Never forward to `10.0.20.80` (lab-wide Traefik) or to a node address over TCP. 
 
 ## File Share (Public Downloads)
 
+**Switched off since 2026-11-28** (`replicas: 0` in `kubernetes/manifests/fileshare/fileshare.yml`; set it to 1 and push to share
+again). The public Traefik and the USG forwards for TCP 80/443 are still up; with no backend they answer 404.
+
 A password-protected download page for handing big files (tens of GB) to a friend: `https://charknox.duckdns.org`,
 user `fucksony`, password `pass homelab/fileshare/password`. Pull only: the friend downloads in a browser, nothing uploads.
 
@@ -697,7 +700,15 @@ Web UI: https://vpn.home.lab (Traefik ingress, internal only)
 - **`hostNetwork: true`** — Required so masqueraded VPN traffic uses the node's real IP (`10.0.20.21`). Without this, masquerade uses the pod IP (`10.42.x.x`) which isn't routable outside the cluster.
 - **UDP port 443** — Standard WireGuard port 51820 is blocked by many mobile carriers and corporate firewalls. UDP 443 (used by QUIC/HTTP3) is never blocked.
 - **Privileged init container** — k3s forbids unsafe sysctls in pod spec. An init container with `privileged: true` runs `sysctl -w net.ipv4.ip_forward=1` instead.
-- **Secrets NOT in git** — `wireguard-secrets` and `duckdns-secrets` are created manually via `kubectl`, not managed by ArgoCD (to avoid self-heal overwriting with placeholder values).
+- **Secrets NOT in git** — `duckdns-secrets` is created manually via `kubectl`, not managed by ArgoCD (to avoid self-heal overwriting with placeholder values).
+- **wg-easy v15 (since 2026-11-28).** A rewrite: the old `PASSWORD_HASH`/`WG_*` env vars are gone and every setting
+  lives in `wg-easy.db` on the PVC (Admin panel): host `malliefivpn.duckdns.org`, port 443 (client side and interface),
+  default DNS `10.0.20.53`, default allowed IPs `10.0.0.0/16`, device `eth0`. Env: `DISABLE_IPV6=true`,
+  `TRUSTED_PROXIES=10.42.0.0/16`. Migrated by importing the v14 `wg0.json` through the setup API, so the server key and
+  client keys carried over and existing client configs keep working. v15 fills in AmneziaWG obfuscation values (Jc, S1,
+  H1...) by default; they are cleared on the interface, the defaults and each client, because plain WireGuard apps can't
+  connect with them. A new client inherits the defaults; check its config has no `Jc`/`S1`/`H1` lines. v14 backup:
+  `~/backups/2026-11-28/wg0.json`.
 
 ### USG Port Forward
 
@@ -710,7 +721,7 @@ Web UI: https://vpn.home.lab (Traefik ingress, internal only)
 
 ### Managing Clients
 
-1. Access `https://vpn.home.lab` and log in
+1. Access `https://vpn.home.lab` and log in (user `admin`, password `pass homelab/wireguard/admin-password`)
 2. Click **+ New** to create a client
 3. Scan QR code (mobile) or download `.conf` file (desktop)
 4. Install WireGuard app and import the config
@@ -718,10 +729,6 @@ Web UI: https://vpn.home.lab (Traefik ingress, internal only)
 ### Recreating K8s Secrets
 
 ```bash
-kubectl create secret generic wireguard-secrets -n wireguard \
-  --from-literal=PASSWORD_HASH="$(pass homelab/wireguard/password-hash)" \
-  --from-literal=WG_HOST="$(pass homelab/wireguard/wg-host)"
-
 kubectl create secret generic duckdns-secrets -n wireguard \
   --from-literal=token="$(pass homelab/wireguard/duckdns-token)" \
   --from-literal=subdomain="$(pass homelab/wireguard/duckdns-subdomain)"
