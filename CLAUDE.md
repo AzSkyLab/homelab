@@ -551,7 +551,7 @@ Never forward to `10.0.20.80` (lab-wide Traefik) or to a node address over TCP. 
 ## File Share (Public Downloads)
 
 **Switched off since 2026-11-28** (`replicas: 0` in `kubernetes/manifests/fileshare/fileshare.yml`; set it to 1 and push to share
-again). The public Traefik and the USG forwards for TCP 80/443 are still up; with no backend they answer 404.
+again). The public Traefik and the USG forwards for TCP 80/443 are still up; with no backend they answer 503.
 
 A password-protected download page for handing big files (tens of GB) to a friend: `https://charknox.duckdns.org`,
 user `fucksony`, password `pass homelab/fileshare/password`. Pull only: the friend downloads in a browser, nothing uploads.
