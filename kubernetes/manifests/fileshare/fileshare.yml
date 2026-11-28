@@ -55,7 +55,7 @@ metadata:
   name: fileshare
   namespace: fileshare
 spec:
-  replicas: 1
+  replicas: 0  # switched off 2026-11-28 (set to 1 to share again)
   selector:
     matchLabels: { app: fileshare }
   template:
