@@ -22,7 +22,7 @@ template:
       - cluster.local
     initContainers:
     - name: setup-ca
-      image: docker:27-dind
+      image: docker:29-dind
       command:
       - sh
       - -c
