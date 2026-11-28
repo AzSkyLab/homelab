@@ -69,9 +69,9 @@
       "prBodyNotes": ["Upstream release manifests: replace `crd.yml` and `controller.yml` from the release (keep the kubectl image line), not just the tag."]
     },
     {
-      "description": "wg-easy v15 is a rewrite (no PASSWORD_HASH/WG_* env); migrate by hand",
+      "description": "wg-easy: tags 15, 15.5 and 15.5.0 all exist; follow the full x.y.z tags only",
       "matchPackageNames": ["ghcr.io/wg-easy/wg-easy"],
-      "enabled": false
+      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+$/"
     },
     {
       "matchPackageNames": ["searxng/searxng"],

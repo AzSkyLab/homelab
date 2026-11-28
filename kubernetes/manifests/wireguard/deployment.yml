@@ -31,7 +31,9 @@ spec:
             privileged: true
       containers:
         - name: wg-easy
-          image: ghcr.io/wg-easy/wg-easy:14  # v15 is a rewrite (no PASSWORD_HASH/WG_* env); migrate deliberately
+          # v15 (since 2026-11-28): settings (host, port 443, DNS, allowed IPs) live in its database on the PVC, set in
+          # the Admin panel; the v14 wg0.json was imported through the setup API, so server and client keys carried over.
+          image: ghcr.io/wg-easy/wg-easy:15.5.0
           ports:
             - name: wireguard
               containerPort: 443
@@ -40,24 +42,12 @@ spec:
               containerPort: 51821
               protocol: TCP
           env:
-            - name: PASSWORD_HASH
-              valueFrom:
-                secretKeyRef:
-                  name: wireguard-secrets
-                  key: PASSWORD_HASH
-            - name: WG_HOST
-              valueFrom:
-                secretKeyRef:
-                  name: wireguard-secrets
-                  key: WG_HOST
-            - name: WG_PORT
-              value: "443"
-            - name: WG_DEFAULT_DNS
-              value: "10.0.20.53"
-            - name: WG_ALLOWED_IPS
-              value: "10.0.0.0/16"
-            - name: WG_DEFAULT_ADDRESS
-              value: "10.8.0.x"
+            - name: DISABLE_IPV6
+              value: "true"
+            - name: TRUSTED_PROXIES
+              value: "10.42.0.0/16"
+            - name: DISABLE_VERSION_CHECK
+              value: "true"
           volumeMounts:
             - name: config
               mountPath: /etc/wireguard
@@ -72,7 +62,7 @@ spec:
               memory: 64Mi
             limits:
               cpu: 200m
-              memory: 128Mi
+              memory: 256Mi
       volumes:
         - name: config
           persistentVolumeClaim:
