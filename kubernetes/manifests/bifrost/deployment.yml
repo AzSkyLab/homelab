@@ -32,6 +32,12 @@ spec:
               mountPath: /app/data/config.json
               subPath: config.json
               readOnly: true
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /health
