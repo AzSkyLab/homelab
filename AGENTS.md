@@ -370,6 +370,7 @@ echo 'value' | pass insert -e homelab/<app>/<key-name>
 | `homelab/bifrost/setup-token` | bifrost-secrets | bifrost | Initial setup token |
 | `homelab/bifrost/admin-password` | bifrost-secrets | bifrost | Admin UI password (user `admin`) |
 | `homelab/bifrost/virtual-key` | bifrost-secrets | bifrost | Bearer key for OpenAI-compatible API |
+| `homelab/clickhouse/bifrost-password` | clickhouse-secrets (`CLICKHOUSE_PASSWORD`) | clickhouse and bifrost | ClickHouse log-store account password |
 | `homelab/bifrost/virtual-key` | bifrost-api-key | open-webui | Same key, used by Open WebUI to call Bifrost |
 | `homelab/searxng/secret-key` | searxng-secrets (`secret-key`) | searxng | SearXNG `server.secret_key` (env `SEARXNG_SECRET`) |
 | `homelab/wireguard/password-hash` | wireguard-secrets | wireguard | Bcrypt hash for wg-easy web UI login |
@@ -390,6 +391,26 @@ kubectl create secret generic pgadmin-credentials -n pgadmin \
 ## Bifrost (Multi-GPU API Gateway)
 
 Bifrost runs as an OpenAI-compatible gateway in k8s, aggregating both Ollama backends behind `https://llm.home.lab` (also `https://bifrost.home.lab`).
+
+### ClickHouse log store
+
+ClickHouse runs as a single StatefulSet in the `clickhouse` namespace. Bifrost sends request logs to it using the native
+protocol; configuration and provider settings remain in Bifrost's SQLite config store. Log rows expire after 30 days.
+Its data PVC uses `local-path` storage (20 GiB), so it is tied to the node where the volume is provisioned.
+
+Before ArgoCD deploys the ClickHouse StatefulSet, create the shared password and Kubernetes Secrets:
+
+```bash
+pass insert -e homelab/clickhouse/bifrost-password
+kubectl create namespace clickhouse
+kubectl -n clickhouse create secret generic clickhouse-secrets \
+  --from-literal=CLICKHOUSE_PASSWORD="$(pass homelab/clickhouse/bifrost-password)"
+kubectl -n bifrost patch secret bifrost-secrets --type merge \
+  -p "{\"data\":{\"CLICKHOUSE_PASSWORD\":\"$(pass homelab/clickhouse/bifrost-password | base64 -w0)\"}}"
+```
+
+Create `bifrost-secrets` with all required `BIFROST_*` keys as well as `CLICKHOUSE_PASSWORD` if it does not exist yet.
+The patch preserves its other keys. Restart Bifrost after changing the ClickHouse password so its config can reconnect.
 
 ### Backends
 

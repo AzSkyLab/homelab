@@ -74,5 +74,17 @@ data:
         "enabled": true,
         "type": "sqlite",
         "config": {"path": "/app/data/config.db"}
+      },
+      "logs_store": {
+        "enabled": true,
+        "type": "clickhouse",
+        "retention_days": 30,
+        "config": {
+          "host": "clickhouse.clickhouse.svc.cluster.local",
+          "port": "9000",
+          "database": "bifrost",
+          "username": "bifrost",
+          "password": "env.CLICKHOUSE_PASSWORD"
+        }
       }
     }
