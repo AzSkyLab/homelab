@@ -98,6 +98,7 @@ spec:
               ap-ac-pro         IN  A    10.0.10.5
               ap-u7-pro         IN  A    10.0.10.4
               llm               IN  A    10.0.20.80
+              bifrost           IN  A    10.0.20.80
               vpn               IN  A    10.0.20.80
               searxng           IN  A    10.0.20.80
   destination:
