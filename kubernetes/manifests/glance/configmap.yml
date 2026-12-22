@@ -447,8 +447,8 @@ data:
                     url: https://chat.home.lab
                     icon: si:openai
                     allow-insecure: true
-                  - title: LiteLLM
-                    url: https://llm.home.lab/ui
+                  - title: Bifrost
+                    url: https://llm.home.lab
                     icon: si:openai
                     allow-insecure: true
                   - title: GitHub

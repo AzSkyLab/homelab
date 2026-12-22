@@ -77,7 +77,7 @@ ArgoCD manages all workloads via an app-of-apps pattern. Infrastructure services
 | Glance | [glance.home.lab](https://glance.home.lab) | Startpage with infra widgets |
 | Jellyfin | [jellyfin.home.lab](https://jellyfin.home.lab) | Media server (NFS-backed) |
 | Open WebUI | [chat.home.lab](https://chat.home.lab) | Chat UI for local LLMs |
-| LiteLLM | [llm.home.lab](https://llm.home.lab) | Multi-GPU OpenAI-compatible API proxy |
+| Bifrost | [llm.home.lab](https://llm.home.lab) | Multi-GPU OpenAI-compatible API gateway |
 | n8n | [n8n.home.lab](https://n8n.home.lab) | Workflow automation |
 | pgAdmin | [pgadmin.home.lab](https://pgadmin.home.lab) | PostgreSQL admin UI |
 | Speedtest Tracker | [speedtest.home.lab](https://speedtest.home.lab) | Automated speed tests |
@@ -87,7 +87,7 @@ ArgoCD manages all workloads via an app-of-apps pattern. Infrastructure services
 
 ## AI / LLM Infrastructure
 
-Two Ollama backends are aggregated behind LiteLLM for unified model access:
+Two Ollama backends are aggregated behind Bifrost for unified model access:
 
 ```
                         ┌──────────────────┐
@@ -96,7 +96,7 @@ Two Ollama backends are aggregated behind LiteLLM for unified model access:
                         └────────┬─────────┘
                                  │
                         ┌────────┴─────────┐
-                        │     LiteLLM      │
+                        │     Bifrost      │
                         │  llm.home.lab    │
                         │  (API gateway)   │
                         └──┬───────────┬───┘
@@ -128,7 +128,7 @@ drop-ins — the stock default silently truncates agentic prompts.
 
 ### Local coding agent (OpenCode)
 
-[OpenCode](https://github.com/anomalyco/opencode) runs on the workstation against the LiteLLM
+[OpenCode](https://github.com/anomalyco/opencode) runs on the workstation against the Bifrost
 gateway — a terminal coding agent powered entirely by local GPUs.
 Default model: `ws/qwen3.8:27b` on the 5090.
 
@@ -138,8 +138,8 @@ opencode run --auto "fix the failing tests"           # one-shot
 opencode run -m homelab/ws/flint:40b "..."            # switch model
 ```
 
-Config: `~/.config/opencode/opencode.jsonc` (provider → `http://llm.home.lab/v1`);
-setup notes and gotchas in [CLAUDE.md](CLAUDE.md#opencode--local-coding-agent-on-the-workstation).
+Config: `~/.config/opencode/opencode.jsonc` (provider → `https://bifrost.home.lab/v1`);
+setup notes and gotchas in [AGENTS.md](AGENTS.md#opencode--local-coding-agent-on-the-workstation).
 
 ## Remote Access (WireGuard VPN)
 

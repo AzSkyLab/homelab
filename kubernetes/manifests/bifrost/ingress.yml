@@ -13,8 +13,19 @@ spec:
     - secretName: bifrost-tls
       hosts:
         - bifrost.home.lab
+        - llm.home.lab
   rules:
     - host: bifrost.home.lab
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bifrost
+                port:
+                  number: 8080
+    - host: llm.home.lab
       http:
         paths:
           - path: /

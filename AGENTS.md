@@ -36,7 +36,7 @@ homelab/
 │   │   ├── workout-tracker/
 │   │   ├── arc/                  # GitHub Actions Runner Controller (ARC)
 │   │   ├── system-upgrade/      # system-upgrade-controller: k3s upgrades from git
-│   │   ├── litellm/             # LiteLLM API gateway
+│   │   ├── bifrost/             # Bifrost API gateway
 │   │   ├── searxng/             # SearXNG metasearch (web search for Open WebUI)
 │   │   ├── fileshare/           # Password-protected download page for a friend (public, charknox.duckdns.org)
 │   │   ├── traefik-public/      # Second Traefik, internet-facing: the file share only (10.0.20.83)
@@ -45,7 +45,7 @@ homelab/
 │       ├── ingress/              # Traefik Ingress resources for infra services
 │       ├── arc/                  # ARC runner CA certificate
 │       ├── cert-manager-ca/     # Internal CA issuers + Let's Encrypt issuers (letsencrypt-issuers.yml)
-│       ├── litellm/             # LiteLLM proxy (ConfigMap, Deployment, Service, Ingress)
+│       ├── bifrost/             # Bifrost gateway (ConfigMap, Deployment, Service, Ingress, PVC)
 │       ├── searxng/             # SearXNG (settings.yml ConfigMap, Deployment, Service, Ingress)
 │       └── wireguard/           # wg-easy + DuckDNS CronJob
 └── docs/                         # Network design, Unifi setup, AD migration
@@ -73,7 +73,7 @@ homelab/
 | PostgreSQL | 10.0.30.10 | `postgres.home.lab` |
 | Ollama (VM) | 10.0.20.30 | `ollama.home.lab` |
 | Ollama (Workstation) | 10.0.10.40 | `desktop.home.lab` |
-| LiteLLM | 10.0.20.80 | `llm.home.lab` (via Traefik) |
+| Bifrost | 10.0.20.80 | `llm.home.lab` and `bifrost.home.lab` (via Traefik) |
 | SearXNG | 10.0.20.80 | `searxng.home.lab` (via Traefik, internal only) |
 | WireGuard | 10.0.20.21 (hostNetwork) | `vpn.home.lab` (web UI) |
 
@@ -232,7 +232,7 @@ spec:
 | Workout Tracker | workout-tracker | GitHub azskylab/workouttracker (k8s/) | https://workout.home.lab |
 | CorpoCache | corpocache | GitHub azskylab/CorpoCache (helm/) | https://cache.home.lab |
 | Speedtest Tracker | speedtest-tracker | homelab (kubernetes/manifests/speedtest-tracker/) | https://speedtest.home.lab |
-| LiteLLM | litellm | homelab (kubernetes/manifests/litellm/) | https://llm.home.lab |
+| Bifrost | bifrost | homelab (kubernetes/manifests/bifrost/) | https://llm.home.lab |
 | Open WebUI | open-webui | homelab (kubernetes/manifests/open-webui/) | https://chat.home.lab |
 | SearXNG | searxng | homelab (kubernetes/manifests/searxng/) | https://searxng.home.lab |
 | WireGuard | wireguard | homelab (kubernetes/manifests/wireguard/) | https://vpn.home.lab |
@@ -366,9 +366,11 @@ echo 'value' | pass insert -e homelab/<app>/<key-name>
 | `homelab/arc/github-app-id` | arc-github-app | arc-runners | GitHub App ID for ARC runner registration |
 | `homelab/arc/github-app-installation-id` | arc-github-app | arc-runners | GitHub App Installation ID |
 | `homelab/arc/github-app-private-key` | arc-github-app | arc-runners | GitHub App private key (PEM) |
-| `homelab/litellm/master-key` | litellm-secrets | litellm | LiteLLM master key (API auth + UI login) |
-| `homelab/litellm/db-password` | litellm-secrets | litellm | LiteLLM PostgreSQL password |
-| `homelab/litellm/master-key` | litellm-api-key | open-webui | Same key, used by Open WebUI to call LiteLLM |
+| `homelab/bifrost/encryption-key` | bifrost-secrets | bifrost | Encrypts Bifrost credentials at rest |
+| `homelab/bifrost/setup-token` | bifrost-secrets | bifrost | Initial setup token |
+| `homelab/bifrost/admin-password` | bifrost-secrets | bifrost | Admin UI password (user `admin`) |
+| `homelab/bifrost/virtual-key` | bifrost-secrets | bifrost | Bearer key for OpenAI-compatible API |
+| `homelab/bifrost/virtual-key` | bifrost-api-key | open-webui | Same key, used by Open WebUI to call Bifrost |
 | `homelab/searxng/secret-key` | searxng-secrets (`secret-key`) | searxng | SearXNG `server.secret_key` (env `SEARXNG_SECRET`) |
 | `homelab/wireguard/password-hash` | wireguard-secrets | wireguard | Bcrypt hash for wg-easy web UI login |
 | `homelab/wireguard/wg-host` | wireguard-secrets | wireguard | DuckDNS hostname (`malliefivpn.duckdns.org`) |
@@ -385,9 +387,9 @@ kubectl create secret generic pgadmin-credentials -n pgadmin \
   --from-literal=default-password="$(pass homelab/pgadmin/default-password)"
 ```
 
-## LiteLLM (Multi-GPU API Gateway)
+## Bifrost (Multi-GPU API Gateway)
 
-LiteLLM runs as an OpenAI-compatible proxy in k8s, aggregating both Ollama backends behind a single endpoint at `https://llm.home.lab`.
+Bifrost runs as an OpenAI-compatible gateway in k8s, aggregating both Ollama backends behind `https://llm.home.lab` (also `https://bifrost.home.lab`).
 
 ### Backends
 
@@ -402,7 +404,7 @@ LiteLLM runs as an OpenAI-compatible proxy in k8s, aggregating both Ollama backe
 - **`ws/<model>`** — routes to the workstation (RTX 5090)
 - **`ollama/<model>`** — load-balanced across whichever backend has the model
 
-Models are listed explicitly per backend in `kubernetes/manifests/litellm/configmap.yml`. When pulling a new model on either Ollama instance, add a corresponding entry to the ConfigMap (then `kubectl rollout restart deployment litellm -n litellm` — config is read at startup). Use `model: "ollama_chat/<model>"` in `litellm_params`: the `ollama/` prefix talks to `/api/generate` and fakes tool calls with JSON mode, which broke every tool-using client (omp, Open WebUI tools) until 2026-10-22.
+Models are listed explicitly per backend in `kubernetes/manifests/bifrost/configmap.yml`. When pulling a new model, add it to the matching provider key's `models` list, then restart Bifrost (`kubectl rollout restart deployment bifrost -n bifrost`); the ConfigMap is read at startup. `vm/` and `ws/` use Ollama's OpenAI-compatible chat endpoint; `ollama/` load-balances models present on both backends.
 
 Current headliners (2026-11): `qwen3.8:27b` on both (dense, vision, 18GB; also load-balanced as `ollama/qwen3.8:27b`)
 and `ws/flint:40b` (since 2026-11-06; Recursive's Flint, NVFP4, 22GB, needs Ollama >= 0.40.9, text only), which fits
@@ -431,37 +433,37 @@ order, last wins):
 ### OpenCode — local coding agent on the workstation
 
 [OpenCode](https://github.com/anomalyco/opencode) 2.x (MIT) is installed from the Arch repo (`pacman -S opencode`, so
-`-Syu` updates it) and wired to LiteLLM, so it codes against the local GPUs. It replaced oh-my-pi (omp) on 2026-10-22:
+`-Syu` updates it) and wired to Bifrost, so it codes against the local GPUs. It replaced oh-my-pi (omp) on 2026-10-22:
 same bug-fix task on `ws/qwen3.8:27b`, both passed, but OpenCode's own prompt is about 8k tokens against omp's 18k,
 so it also runs on the 3090's 16k context (omp could not).
 
 - Config: `~/.config/opencode/opencode.jsonc`. Provider `homelab`, package `@opencode/ai/providers/openai-compatible`,
-  `settings.baseURL: http://llm.home.lab/v1`, `settings.apiKey: {file:~/.config/opencode/litellm.key}` (the LiteLLM
-  master key, mode 600). Model keys are LiteLLM model names; default `homelab/ws/qwen3.8:27b`.
+  `settings.baseURL: https://bifrost.home.lab/v1`, `settings.apiKey: {file:~/.config/opencode/bifrost.key}` (the Bifrost
+  virtual key, mode 600). Model keys match Bifrost model names; default `homelab/ws/qwen3.8:27b`.
 - Each model's `limit.context` is its backend's `OLLAMA_CONTEXT_LENGTH` (ws 65536, vm 16384); `limit.output` 16384 / 4096.
   `capabilities.tools: true` must be set on custom models.
 - `disabled_providers: [ollama, lmstudio, vllm, opencode]`: the first three would list the same models again with their
   native 262k context; `opencode` is OpenCode's hosted free-model service, which would send code off the LAN.
   `share: disabled`, `update: disable` (pacman updates it).
 - A background server (127.0.0.1 only) runs the sessions; after editing the config run `opencode service restart`.
-  `opencode models` should list exactly the three `homelab/...` models.
+  `opencode models` should list the four configured `homelab/...` models.
 - Usage: `opencode` (TUI) in a project folder, or `opencode run --auto "prompt"` (one-shot, auto-approves tools);
   `-m homelab/ws/flint:40b` for Flint, `-m homelab/vm/qwen3.8:27b` for the 3090.
 
 ### Authentication
 
-All API requests require `Authorization: Bearer <master-key>`. The master key is stored in:
-- `pass homelab/litellm/master-key`
-- K8s Secret `litellm-secrets` in namespace `litellm` (env var `LITELLM_MASTER_KEY`)
+All inference requests require `Authorization: Bearer <virtual-key>`. The virtual key is stored in:
+- `pass homelab/bifrost/virtual-key`
+- K8s Secret `bifrost-secrets` in namespace `bifrost` (env var `BIFROST_VIRTUAL_KEY`)
 
-The LiteLLM admin UI is at `https://llm.home.lab/ui` (login with the master key).
+The Bifrost admin UI is at `https://llm.home.lab` (login with user `admin` and `pass homelab/bifrost/admin-password`).
 
 ### Open WebUI Integration
 
-Open WebUI connects to LiteLLM via env vars in `kubernetes/manifests/open-webui/deployment.yml`:
-- `OPENAI_API_BASE_URLS` → `http://litellm.litellm.svc.cluster.local:4000/v1`
-- `OPENAI_API_KEYS` → from Secret `litellm-api-key` in `open-webui` namespace
-- `ENABLE_OLLAMA_API=False`: every model comes through LiteLLM (since 2026-10-23)
+Open WebUI connects to Bifrost via env vars in `kubernetes/manifests/open-webui/deployment.yml`:
+- `OPENAI_API_BASE_URLS` → `http://bifrost.bifrost.svc.cluster.local:8080/v1`
+- `OPENAI_API_KEYS` → from Secret `bifrost-api-key` in `open-webui` namespace
+- `ENABLE_OLLAMA_API=False`: every model comes through Bifrost (since 2026-10-23)
 
 These env vars only seed a fresh install. After that the saved settings in `webui.db` (table `config`, keys
 `openai.*`/`ollama.*`) win, so change connections in Admin ▸ Settings ▸ Connections. The `ollama/` load-balanced
