@@ -1,0 +1,77 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bifrost-config
+  namespace: bifrost
+data:
+  config.json: |
+    {
+      "$schema": "https://www.getbifrost.ai/schema",
+      "encryption_key": "env.BIFROST_ENCRYPTION_KEY",
+      "setup_token": "env.BIFROST_SETUP_TOKEN",
+      "client": {
+        "enforce_auth_on_inference": true,
+        "disable_content_logging": true
+      },
+      "providers": {
+        "vm": {
+          "custom_provider_config": {"base_provider_type": "openai"},
+          "network_config": {"base_url": "http://10.0.20.30:11434", "allow_private_network": true},
+          "keys": [{
+            "name": "rtx-3090",
+            "value": "sk-local",
+            "models": ["qwen3.6-abliterated:27b", "qwen3.8:27b"],
+            "weight": 1
+          }]
+        },
+        "ws": {
+          "custom_provider_config": {"base_provider_type": "openai"},
+          "network_config": {"base_url": "http://10.0.10.40:11434", "allow_private_network": true},
+          "keys": [{
+            "name": "rtx-5090",
+            "value": "sk-local",
+            "models": ["qwen3.6-abliterated:27b", "qwen3.8:27b", "flint:40b"],
+            "weight": 1
+          }]
+        },
+        "ollama": {
+          "network_config": {"allow_private_network": true},
+          "keys": [
+            {
+              "name": "rtx-3090",
+              "value": "",
+              "models": ["qwen3.6-abliterated:27b", "qwen3.8:27b"],
+              "weight": 1,
+              "ollama_key_config": {"url": "http://10.0.20.30:11434"}
+            },
+            {
+              "name": "rtx-5090",
+              "value": "",
+              "models": ["qwen3.6-abliterated:27b", "qwen3.8:27b"],
+              "weight": 1,
+              "ollama_key_config": {"url": "http://10.0.10.40:11434"}
+            }
+          ]
+        }
+      },
+      "governance": {
+        "auth_config": {
+          "is_enabled": true,
+          "admin_username": "admin",
+          "admin_password": "env.BIFROST_ADMIN_PASSWORD"
+        },
+        "virtual_keys": [{
+          "id": "homelab-clients",
+          "name": "homelab-clients",
+          "value": "env.BIFROST_VIRTUAL_KEY",
+          "is_active": true,
+          "allow_all_providers": true
+        }]
+      },
+      "config_store": {
+        "enabled": true,
+        "type": "sqlite",
+        "config": {"path": "/app/data/config.db"}
+      }
+    }
